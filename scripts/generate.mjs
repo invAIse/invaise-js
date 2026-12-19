@@ -17,7 +17,7 @@ const specSource = opt('--spec') || join(root, 'openapi.json');
 const specText = /^https?:\/\//.test(specSource)
   ? await (await fetch(specSource)).text()
   : readFileSync(specSource, 'utf8');
-const spec = JSON.parse(specText);
+const spec = withoutCopilotSignIn(JSON.parse(specText));
 if (flag('--write-spec')) writeFileSync(join(root, 'openapi.json'), JSON.stringify(spec, null, 2) + '\n');
 
 const out = generate(spec);
@@ -31,6 +31,15 @@ if (flag('--check')) {
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, out);
   console.log(`wrote ${target}`);
+}
+
+// invaise #764 (0.1.1): the live spec also lists the Microsoft Entra sign-in of the Copilot agent (security scheme
+// "entra", invaise #706/#713, with a per-server app id). The SDK signs in with API keys only, so the snapshot leaves
+// that scheme out, as the backend's own copy does (sdk/update-openapi.mjs); this keeps the drift check on the API itself.
+function withoutCopilotSignIn(spec) {
+  if (spec.components?.securitySchemes?.entra) delete spec.components.securitySchemes.entra;
+  if (Array.isArray(spec.security)) spec.security = spec.security.filter((s) => !('entra' in s));
+  return spec;
 }
 
 function generate(spec) {

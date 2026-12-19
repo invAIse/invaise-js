@@ -1,6 +1,6 @@
 {
   "name": "@invaise/sdk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Official invAIse SDK for JavaScript and TypeScript: hosted checkout, licence keys, webhook signatures and the REST API.",
   "keywords": [
     "invaise",
