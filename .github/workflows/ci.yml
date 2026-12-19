@@ -1,0 +1,33 @@
+# invaise #764: tests on every push and pull request; weekly check that the REST types still match the live spec.
+name: CI
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '0 6 * * 1'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [18, 20, 22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm pack --dry-run
+  spec-drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The REST types match the live OpenAPI spec of app.invaise.com
+        run: |
+          node scripts/generate.mjs --spec https://app.invaise.com/api/v1/public/openapi.json --write-spec
+          git diff --exit-code -- openapi.json src/generated/rest.ts

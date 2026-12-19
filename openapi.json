@@ -1,0 +1,2029 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "invAIse public API",
+    "version": "1.0.0",
+    "description": "Read your customers, invoices, subscriptions and products, create draft invoices, send payment reminders, mark invoices paid and write them off.\n\n**Authentication:** an API key from Organisation → API in invAIse, sent as `Authorization: Bearer ivk_...`.\nA key sees only its own organisation. Scopes: `read` (all GET routes) and `write` (create a draft invoice, send a reminder, mark paid, write off).\nNo key, an unknown, revoked or expired key: `401`. A route outside the key's scopes: `403`.\n\n**Rate limit:** 60 requests per minute per key (sliding window). Above that: `429` with a `Retry-After` header (seconds).\n\n**Paging:** list routes take `limit` (1-100, default 50) and `offset`; the answer has `paging.total` and `paging.next_offset` (null on the last page).\n\n**Amounts** are numbers in the currency of the invoice, subscription or product (its `currency` field, ISO 4217: EUR, USD, GBP, CHF, SEK, DKK, NOK or PLN), VAT included in `total`. Dates are `YYYY-MM-DD`, times ISO 8601 (UTC).\n\n**Audit:** every write is recorded in the organisation's activity log with the key as actor.\n\n**Microsoft 365 Copilot:** the invAIse agent in Copilot signs in as the user with Microsoft Entra (OAuth 2.0) instead of a key. It sees the user's own organisation (and only their brands, when their role is limited to some), and works only when an admin switched \"Microsoft 365 Copilot\" on under Organisation → AI (else `403 copilot_disabled`). It reads (GET routes); the write routes only when the organisation also switched on \"Allow actions (with confirmation)\" (else `403 copilot_actions_disabled`) and the user's invAIse role may do the action in invAIse itself: admins and agents mark paid, write off and send reminders; only admins create invoices (else `403 insufficient_scope`). A Copilot write must send `invoice_number`, `customer_name` and `total` of the invoice (a draft: `customer_name`), as shown to the user in Copilot's confirm dialog; when they do not match the record: `409 confirmation_mismatch`, nothing is done. Copilot writes appear in the activity log as the user \"via Microsoft 365 Copilot\". 60 requests per minute per user."
+  },
+  "servers": [
+    {
+      "url": "/api/v1/public",
+      "description": "This invAIse server"
+    }
+  ],
+  "security": [
+    {
+      "apiKey": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Account"
+    },
+    {
+      "name": "Customers"
+    },
+    {
+      "name": "Invoices"
+    },
+    {
+      "name": "Subscriptions"
+    },
+    {
+      "name": "Products"
+    },
+    {
+      "name": "Brands"
+    }
+  ],
+  "paths": {
+    "/me": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "The organisation and API key (or, for Copilot, the user) of this request",
+        "operationId": "getMe",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/customers": {
+      "get": {
+        "tags": [
+          "Customers"
+        ],
+        "summary": "List customers",
+        "operationId": "listCustomers",
+        "x-scope": "read",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "description": "Items per page."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "Items to skip (use paging.next_offset)."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Part of the company name, contact name or e-mail address."
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{2}$"
+            },
+            "description": "Country code (ISO 3166-1 alpha-2)."
+          },
+          {
+            "name": "created_from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Created on or after this date."
+          },
+          {
+            "name": "created_to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Created on or before this date."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests allowed per minute for this key."
+              },
+              "X-RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests left in the current minute."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "paging"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Customer"
+                      }
+                    },
+                    "paging": {
+                      "$ref": "#/components/schemas/Paging"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/customers/{id}": {
+      "get": {
+        "tags": [
+          "Customers"
+        ],
+        "summary": "Get a customer",
+        "operationId": "getCustomer",
+        "x-scope": "read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests allowed per minute for this key."
+              },
+              "X-RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests left in the current minute."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/invoices": {
+      "get": {
+        "tags": [
+          "Invoices"
+        ],
+        "summary": "List invoices",
+        "operationId": "listInvoices",
+        "x-scope": "read",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "description": "Items per page."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "Items to skip (use paging.next_offset)."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "examples": [
+                "overdue",
+                "sent,overdue"
+              ]
+            },
+            "description": "One or more of draft, sent, overdue, paid, written_off (comma-separated). Open/outstanding = sent + overdue; written_off is owed but written off as a loss (not outstanding)."
+          },
+          {
+            "name": "customer_id",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Only this customer's invoices."
+          },
+          {
+            "name": "subscription_id",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Only invoices of this subscription."
+          },
+          {
+            "name": "issue_date_from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Issue date on or after."
+          },
+          {
+            "name": "issue_date_to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Issue date on or before."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests allowed per minute for this key."
+              },
+              "X-RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests left in the current minute."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "paging"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Invoice"
+                      }
+                    },
+                    "paging": {
+                      "$ref": "#/components/schemas/Paging"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Invoices"
+        ],
+        "summary": "Create a draft invoice",
+        "operationId": "createInvoice",
+        "x-scope": "write",
+        "description": "Creates a **draft**: no invoice number is taken, no PDF is made and nothing is sent. The VAT follows the customer's VAT treatment, as in the web app. Review and send it in invAIse. Optional `customer_name`: when sent it must be the customer's company name (required with Microsoft sign-in).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftInvoiceInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invoice"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "confirmation_mismatch: customer_name is not this customer's name (invaise #713)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/invoices/{id}": {
+      "get": {
+        "tags": [
+          "Invoices"
+        ],
+        "summary": "Get an invoice",
+        "operationId": "getInvoice",
+        "x-scope": "read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests allowed per minute for this key."
+              },
+              "X-RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests left in the current minute."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invoice"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/invoices/{id}/reminder": {
+      "post": {
+        "tags": [
+          "Invoices"
+        ],
+        "summary": "Send a payment reminder now",
+        "operationId": "sendInvoiceReminder",
+        "x-scope": "write",
+        "description": "Sends the next payment reminder by e-mail to the customer, as the \"Send reminder\" button does. Only for an overdue on-account invoice with an amount due whose customer has an e-mail address; otherwise `409`. The body is optional: the confirmation fields (required with Microsoft sign-in).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reminder sent; the invoice after sending",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invoice"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "No reminder possible for this invoice (reminder_not_possible), or confirmation_mismatch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/invoices/{id}/mark-paid": {
+      "post": {
+        "tags": [
+          "Invoices"
+        ],
+        "summary": "Mark an invoice as paid",
+        "operationId": "markInvoicePaid",
+        "x-scope": "write",
+        "description": "As \"Mark paid\" in the web app: the invoice becomes paid (on `paid_date`, default today), the activity log, notifications and webhooks follow, and the customer gets the payment confirmation e-mail when the web app would send one: an on-account invoice, when `notify_customer` is true, or when it is left out and the brand's setting \"Send payment confirmation when an invoice is marked as paid\" is on (invaise #766). Only a numbered invoice that is sent, overdue or written off; a draft, or an invoice that is already paid: `409 mark_paid_not_possible`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkPaidInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Marked paid; the invoice after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invoice"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "mark_paid_not_possible, or confirmation_mismatch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/invoices/{id}/write-off": {
+      "post": {
+        "tags": [
+          "Invoices"
+        ],
+        "summary": "Write off an invoice",
+        "operationId": "writeOffInvoice",
+        "x-scope": "write",
+        "description": "As \"Write off\" in the web app: a sent or overdue numbered invoice becomes `written_off` (\"owed, but we will not collect it\"). Nothing is sent to the customer; reminders stop. A Stripe renewal invoice is marked uncollectible in Stripe first (Stripe refuses: nothing changes, `409` or `502`). Undo it in the web app. Otherwise `409 write_off_not_possible`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteOffInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Written off; the invoice after the change, plus stripe_result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Invoice"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "stripe_result": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "What happened in Stripe: marked_uncollectible, already_uncollectible, not_open_<status>; null when the invoice is not a Stripe invoice."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "write_off_not_possible, or confirmation_mismatch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "502": {
+            "description": "stripe_error: Stripe could not be reached or refused; nothing changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/subscriptions": {
+      "get": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "summary": "List subscriptions",
+        "operationId": "listSubscriptions",
+        "x-scope": "read",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "description": "Items per page."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "Items to skip (use paging.next_offset)."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "examples": [
+                "active",
+                "active,trialing"
+              ]
+            },
+            "description": "One or more statuses (comma-separated), e.g. active, trialing, past_due, unpaid, canceled, cancelled."
+          },
+          {
+            "name": "customer_id",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Only this customer's subscriptions."
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Only subscriptions to this product."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests allowed per minute for this key."
+              },
+              "X-RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests left in the current minute."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "paging"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Subscription"
+                      }
+                    },
+                    "paging": {
+                      "$ref": "#/components/schemas/Paging"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/subscriptions/{id}": {
+      "get": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "summary": "Get a subscription",
+        "operationId": "getSubscription",
+        "x-scope": "read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests allowed per minute for this key."
+              },
+              "X-RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests left in the current minute."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscription"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/products": {
+      "get": {
+        "tags": [
+          "Products"
+        ],
+        "summary": "List products",
+        "operationId": "listProducts",
+        "x-scope": "read",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "description": "Items per page."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "Items to skip (use paging.next_offset)."
+          },
+          {
+            "name": "brand_id",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Only this brand's products."
+          },
+          {
+            "name": "active",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "description": "Only active or only inactive products."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests allowed per minute for this key."
+              },
+              "X-RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests left in the current minute."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "paging"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Product"
+                      }
+                    },
+                    "paging": {
+                      "$ref": "#/components/schemas/Paging"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/products/{id}": {
+      "get": {
+        "tags": [
+          "Products"
+        ],
+        "summary": "Get a product",
+        "operationId": "getProduct",
+        "x-scope": "read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests allowed per minute for this key."
+              },
+              "X-RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests left in the current minute."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Product"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/brands": {
+      "get": {
+        "tags": [
+          "Brands"
+        ],
+        "summary": "List brands",
+        "operationId": "listBrands",
+        "x-scope": "read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests allowed per minute for this key."
+              },
+              "X-RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests left in the current minute."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Brand"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "ivk_ + 64 hex characters",
+        "description": "An API key from Organisation → API."
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Invalid parameters or body",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "No API key, or an unknown, revoked or expired one",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The API key does not have the scope this route needs; with Microsoft sign-in (Copilot): copilot_disabled, copilot_actions_disabled, insufficient_scope (a write the invAIse role of the user may not do), unknown_user, bound_elsewhere",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Not found (or not of this organisation)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "More than 60 requests in the last minute with this key",
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Seconds to wait."
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error",
+          "message"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "A code: unauthorized, insufficient_scope, not_found, invalid_request, invalid_json, rate_limited, reminder_not_possible, mark_paid_not_possible, write_off_not_possible, confirmation_mismatch, stripe_error, internal_error; with Microsoft sign-in (Copilot, invaise #706, #713) also invalid_token, copilot_disabled, copilot_actions_disabled, confirmation_required, unknown_user, bound_elsewhere, ambiguous_user, unavailable."
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Paging": {
+        "type": "object",
+        "required": [
+          "limit",
+          "offset",
+          "total",
+          "next_offset"
+        ],
+        "properties": {
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "next_offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Offset of the next page, null on the last page."
+          }
+        }
+      },
+      "Me": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "api_key": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "null with Microsoft sign-in (Copilot)",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "prefix": {
+                "type": "string"
+              },
+              "scopes": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "read",
+                    "write"
+                  ]
+                }
+              },
+              "expires_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            }
+          },
+          "rate_limit": {
+            "type": "object",
+            "properties": {
+              "per_minute": {
+                "type": "integer"
+              }
+            }
+          },
+          "auth": {
+            "type": "string",
+            "enum": [
+              "entra"
+            ],
+            "description": "Only with Microsoft sign-in (Copilot)."
+          },
+          "user": {
+            "type": "object",
+            "description": "Only with Microsoft sign-in (Copilot): the signed-in invAIse user.",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "email": {
+                "type": "string"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "role": {
+                "type": "string"
+              },
+              "brand_access": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "integer"
+                },
+                "description": "The brands this user may see; null = all."
+              }
+            }
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Only with Microsoft sign-in (Copilot): [\"read\"], or [\"read\", \"write\"] for an admin or agent when the organisation allows actions (creating invoices stays admins only)."
+          }
+        }
+      },
+      "Customer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "company_name": {
+            "type": "string"
+          },
+          "contact_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contact_email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vat_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vat_treatment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "nl_standard, eu_oss, reverse_charge, export, ..."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LineItem": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "unit_price": {
+            "type": "number"
+          },
+          "brand_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "Invoice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "invoice_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null for a draft."
+          },
+          "display_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "sent",
+              "overdue",
+              "paid",
+              "written_off"
+            ]
+          },
+          "origin": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "manual, checkout, stripe_renewal, ..."
+          },
+          "customer_id": {
+            "type": "integer"
+          },
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subscription_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "issue_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "paid_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "written_off_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "write_off_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "bankruptcy",
+              "untraceable",
+              "too_small",
+              "other",
+              null
+            ],
+            "description": "Set while written off (invaise #686), and kept when it is paid later."
+          },
+          "subtotal": {
+            "type": "number"
+          },
+          "vat_amount": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217 code of all amounts of this invoice (invaise #721), e.g. EUR or USD."
+          },
+          "fx_rate_to_eur": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "EUR per 1 unit of the invoice currency (ECB reference rate of the invoice date), fixed when the invoice got its number; null for drafts and older invoices."
+          },
+          "fx_rate_to_base": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Units of the organisation's base currency per 1 unit of the invoice currency, fixed with fx_rate_to_eur."
+          },
+          "fx_rate_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "vat_amount_eur": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The VAT in EUR for a non-EUR invoice that charges VAT (as printed on the invoice); null otherwise."
+          },
+          "vat_treatment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "line_items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineItem"
+            }
+          },
+          "project_description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "customer_reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reminder_stage": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "pdf_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Path of the PDF on this server, once made."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DraftInvoiceInput": {
+        "type": "object",
+        "required": [
+          "customer_id",
+          "brand_id",
+          "line_items"
+        ],
+        "properties": {
+          "customer_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "brand_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "One of GET /brands."
+          },
+          "line_items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "required": [
+                "description",
+                "unit_price"
+              ],
+              "properties": {
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "quantity": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "default": 1
+                },
+                "unit_price": {
+                  "type": "number",
+                  "description": "Excluding VAT; negative for a credit line."
+                }
+              }
+            }
+          },
+          "issue_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Default: today."
+          },
+          "due_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "project_description": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "customer_reference": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "EUR",
+              "USD",
+              "GBP",
+              "CHF",
+              "SEK",
+              "DKK",
+              "NOK",
+              "PLN"
+            ],
+            "description": "Default: the organisation's base currency. Fixed once the invoice is created."
+          },
+          "customer_name": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Confirmation (invaise #713): the customer's company name as shown to the user. Optional with a key (checked when sent); required with Microsoft sign-in."
+          }
+        },
+        "examples": [
+          {
+            "customer_id": 12,
+            "brand_id": 1,
+            "line_items": [
+              {
+                "description": "Consultancy, November",
+                "quantity": 4,
+                "unit_price": 95
+              }
+            ]
+          }
+        ]
+      },
+      "ConfirmInput": {
+        "type": "object",
+        "description": "Confirmation: the invoice as shown to the user (from GET /invoices/{id}). Optional with a key (checked when sent); required with Microsoft sign-in (Copilot). A mismatch: 409 confirmation_mismatch, nothing done.",
+        "properties": {
+          "invoice_number": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "The invoice's display_number (or invoice_number)."
+          },
+          "customer_name": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "The invoice's customer_name."
+          },
+          "total": {
+            "type": "number",
+            "description": "The invoice's total (incl. VAT), in its currency."
+          }
+        }
+      },
+      "MarkPaidInput": {
+        "type": "object",
+        "properties": {
+          "paid_date": {
+            "type": "string",
+            "format": "date",
+            "description": "The day it was paid. Default: today. Not in the future, not before the invoice date."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Optional; kept in the activity log."
+          },
+          "notify_customer": {
+            "type": "boolean",
+            "description": "Optional: e-mail the customer the payment confirmation (true) or not (false). Leave it out to follow the brand setting. Only on-account invoices get this e-mail. The choice is kept in the activity log."
+          },
+          "invoice_number": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Confirmation: see ConfirmInput."
+          },
+          "customer_name": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Confirmation: see ConfirmInput."
+          },
+          "total": {
+            "type": "number",
+            "description": "Confirmation: see ConfirmInput."
+          }
+        },
+        "examples": [
+          {
+            "paid_date": "2026-12-16",
+            "invoice_number": "INV-2026-0042",
+            "customer_name": "Acme B.V.",
+            "total": 121
+          }
+        ]
+      },
+      "WriteOffInput": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "bankruptcy",
+              "untraceable",
+              "too_small",
+              "other"
+            ],
+            "description": "Why it is written off."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Required for reason other."
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Write-off date. Default: today. Not in the future, not before the invoice date."
+          },
+          "invoice_number": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Confirmation: see ConfirmInput."
+          },
+          "customer_name": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Confirmation: see ConfirmInput."
+          },
+          "total": {
+            "type": "number",
+            "description": "Confirmation: see ConfirmInput."
+          }
+        },
+        "examples": [
+          {
+            "reason": "bankruptcy",
+            "invoice_number": "INV-2026-0042",
+            "customer_name": "Acme B.V.",
+            "total": 121
+          }
+        ]
+      },
+      "Subscription": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "customer_id": {
+            "type": "integer"
+          },
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "product_id": {
+            "type": "integer"
+          },
+          "product_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "product_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The product's own code (invaise #663), e.g. waw.professional.v1."
+          },
+          "status": {
+            "type": "string"
+          },
+          "payment_method": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "renewal_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "billing_interval": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217 code the subscription is billed in (invaise #721)."
+          }
+        }
+      },
+      "Product": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "brand_id": {
+            "type": "integer"
+          },
+          "brand_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Price (excl. VAT) in the product's default currency."
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The product's default currency (ISO 4217)."
+          },
+          "prices": {
+            "type": "array",
+            "description": "The product's price per currency (invaise #722): the default currency first, then every other currency the product is sold in. A buyer gets the currency of their country when the product has it (US USD, GB GBP, CH CHF, SE SEK, DK DKK, NO NOK, PL PLN, otherwise EUR), else the default currency.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "type": "string",
+                  "enum": [
+                    "EUR",
+                    "USD",
+                    "GBP",
+                    "CHF",
+                    "SEK",
+                    "DKK",
+                    "NOK",
+                    "PLN"
+                  ]
+                },
+                "price": {
+                  "type": "number",
+                  "description": "Excluding VAT."
+                },
+                "extra_seat_price": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Seat packages: price per additional user in this currency, excl. VAT; null otherwise."
+                },
+                "default": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "billing_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "billing_interval": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trial_days": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "trial_no_card": {
+            "type": "boolean",
+            "description": "The product is a free trial without card (trial_days long, no renewal)"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "product_line_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "product_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional code your app uses to recognise the plan, e.g. waw.professional.v1 (a-z 0-9 . _ -). Monthly and yearly variants of one plan may share it (invaise #663)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Brand": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "trade_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "domain": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "invoice_display_prefix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

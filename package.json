@@ -1,0 +1,66 @@
+{
+  "name": "@invaise/sdk",
+  "version": "0.1.0",
+  "description": "Official invAIse SDK for JavaScript and TypeScript: hosted checkout, licence keys, webhook signatures and the REST API.",
+  "keywords": [
+    "invaise",
+    "checkout",
+    "license",
+    "licence",
+    "license-key",
+    "webhooks",
+    "invoicing",
+    "saas",
+    "lemon-squeezy-alternative"
+  ],
+  "homepage": "https://invaise.com/help/developers/sdks/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/invAIse/invaise-js.git"
+  },
+  "bugs": {
+    "url": "https://github.com/invAIse/invaise-js/issues"
+  },
+  "license": "MIT",
+  "author": "StackPros B.V.",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "generate": "node scripts/generate.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs && npm run typecheck:consumer",
+    "test:live": "npm run build && node --test test/live.mjs",
+    "prepublishOnly": "npm test",
+    "typecheck:consumer": "tsc -p test/types/tsconfig.json",
+    "check:generated": "node scripts/generate.mjs --check"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3"
+  }
+}
